@@ -1,284 +1,608 @@
-#:set COLOR_PRIMARY (0.09, 0.11, 0.16, 1)
-#:set COLOR_SURFACE (0.15, 0.18, 0.25, 0.92)
-#:set COLOR_ACCENT (0.20, 0.76, 0.48, 1)
-#:set COLOR_TEXT (0.95, 0.96, 0.98, 1)
+#:set BG_DARK (0.07, 0.02, 0.14, 1)
+#:set PANEL_PURPLE (0.16, 0.05, 0.31, 1)
+#:set PANEL_DARK (0.11, 0.03, 0.22, 1)
+#:set NEON_PURPLE (0.68, 0.22, 1.0, 1)
+#:set NEON_GLOW (0.48, 0.10, 0.85, 0.45)
+#:set TEXT_WHITE (0.97, 0.95, 1.0, 1)
+#:set TEXT_MUTED (0.82, 0.72, 0.96, 1)
+
 
 <MenuScreen>:
     FloatLayout:
+        canvas.before:
+            Color:
+                rgba: BG_DARK
+            Rectangle:
+                pos: self.pos
+                size: self.size
+
         Image:
             source: 'cover.png'
             size_hint: (1, 1)
             pos_hint: {'x': 0, 'y': 0}
             allow_stretch: True
             keep_ratio: False
-
-        # Полупрозрачный слой поверх обложки для читаемости
-        Widget:
-            size_hint: (1, 1)
-            pos_hint: {'x': 0, 'y': 0}
-            canvas.before:
-                Color:
-                    rgba: (0.05, 0.07, 0.11, 0.45)
-                Rectangle:
-                    pos: self.pos
-                    size: self.size
+            opacity: 0.45
 
         BoxLayout:
             orientation: 'vertical'
-            padding: [24, 36, 24, 36]
+            padding: [24, 42, 24, 36]
             spacing: 18
-            size_hint: (1, 1)
-            pos_hint: {'x': 0, 'y': 0}
 
             Label:
                 text: 'KD CLICKER'
-                font_size: '28sp'
+                font_size: '32sp'
                 bold: True
-                color: COLOR_TEXT
+                color: TEXT_WHITE
                 size_hint_y: None
-                height: '56dp'
+                height: '64dp'
                 canvas.before:
                     Color:
-                        rgba: COLOR_SURFACE
+                        rgba: PANEL_PURPLE
                     RoundedRectangle:
                         pos: self.pos
                         size: self.size
                         radius: [14]
+                    Color:
+                        rgba: NEON_PURPLE
+                    Line:
+                        rounded_rectangle: (self.x, self.y, self.width, self.height, 14)
+                        width: 2
 
             Widget:
                 size_hint_y: 1
 
             Button:
-                text: 'Play'
+                text: 'PLAY'
                 font_size: '22sp'
                 bold: True
-                size_hint: (0.8, None)
-                height: '54dp'
+                size_hint: (0.82, None)
+                height: '56dp'
                 pos_hint: {'center_x': 0.5}
                 background_normal: ''
-                background_color: COLOR_ACCENT
-                color: COLOR_PRIMARY
+                background_color: NEON_PURPLE
+                color: TEXT_WHITE
                 on_press: root.go_to_game()
 
             Button:
-                text: 'Settings'
+                text: 'SETTINGS'
                 font_size: '18sp'
                 bold: True
-                size_hint: (0.7, None)
-                height: '46dp'
+                size_hint: (0.72, None)
+                height: '48dp'
                 pos_hint: {'center_x': 0.5}
                 background_normal: ''
-                background_color: COLOR_SURFACE
-                color: COLOR_TEXT
+                background_color: PANEL_PURPLE
+                color: TEXT_WHITE
                 on_press: root.go_to_settings()
 
 
 <GameScreen>:
     canvas.before:
         Color:
-            rgba: COLOR_PRIMARY
+            rgba: BG_DARK
         Rectangle:
             pos: self.pos
             size: self.size
 
     BoxLayout:
         orientation: 'vertical'
-        padding: [16, 20, 16, 20]
-        spacing: 14
+        padding: [14, 14, 14, 10]
+        spacing: 10
 
-        # 1. HUD — верхняя панель со счётом и силой клика
         BoxLayout:
-            id: hud_panel
             orientation: 'vertical'
             size_hint_y: None
-            height: '116dp'
-            padding: [12, 8]
+            height: '92dp'
             spacing: 2
-            canvas.before:
-                Color:
-                    rgba: COLOR_SURFACE
-                RoundedRectangle:
-                    pos: self.pos
-                    size: self.size
-                    radius: [14]
 
             Label:
-                text: 'SCORE'
-                font_size: '14sp'
-                bold: True
-                color: COLOR_ACCENT
-                size_hint_y: None
-                height: '20dp'
-
-            Label:
-                id: clicks_label
-                text: f'{root.score}'
+                text: 'KD CLICKER'
                 font_size: '28sp'
                 bold: True
-                color: COLOR_TEXT
+                color: TEXT_WHITE
                 size_hint_y: None
                 height: '40dp'
+                canvas.before:
+                    Color:
+                        rgba: NEON_GLOW
+                    RoundedRectangle:
+                        pos: (self.x - 4, self.y - 2)
+                        size: (self.width + 8, self.height + 4)
+                        radius: [12]
 
             Label:
-                id: power_label
-                text: f'Click Power: +{root.click_power} (Clicks: {root.clicks})'
-                font_size: '15sp'
+                id: clicks_made_label
+                text: f'КЛИКОВ СДЕЛАНО: {root.clicks:,}'
+                font_size: '16sp'
                 bold: True
-                color: COLOR_ACCENT
+                color: TEXT_WHITE
                 size_hint_y: None
-                height: '24dp'
+                height: '26dp'
 
-        # 2. Game Area — центральная игровая область
+            Label:
+                text: f'ОЧКИ: {root.score:,}  •  СИЛА: +{root.click_power} CPK (LVL {root.switch_level}/16)'
+                font_size: '13sp'
+                bold: True
+                color: TEXT_MUTED
+                size_hint_y: None
+                height: '22dp'
+
         RelativeLayout:
             id: game_area
-            size_hint_y: 1
+            size_hint_y: None
+            height: '215dp'
             canvas.before:
                 Color:
-                    rgba: COLOR_SURFACE
+                    rgba: PANEL_DARK
                 RoundedRectangle:
                     pos: self.pos
                     size: self.size
-                    radius: [18]
+                    radius: [16]
+                Color:
+                    rgba: NEON_PURPLE
+                Line:
+                    rounded_rectangle: (self.x, self.y, self.width, self.height, 16)
+                    width: 1.5
 
             Button:
                 id: click_button
-                size_hint: (0.65, 0.65)
+                size_hint: (0.62, 0.82)
                 pos_hint: {'center_x': 0.5, 'center_y': 0.5}
                 background_normal: ''
                 background_color: (0, 0, 0, 0)
                 on_press: root.register_click()
 
-                Image:
-                    source: 'target.png'
+                FloatLayout:
                     size: click_button.size
                     pos: click_button.pos
-                    allow_stretch: True
-                    keep_ratio: True
 
-        # 3. Control Panel — нижняя панель управления
+                    Image:
+                        source: root.button_sprite
+                        size_hint: (1, 1)
+                        pos_hint: {'x': 0, 'y': 0}
+                        allow_stretch: True
+                        keep_ratio: True
+
+                    Label:
+                        text: '' if root.is_locked_sprite else 'CLICK'
+                        font_size: '30sp'
+                        bold: True
+                        color: TEXT_WHITE
+                        pos_hint: {'center_x': 0.5, 'center_y': 0.5}
+                        canvas.before:
+                            Color:
+                                rgba: (0.08, 0.03, 0.16, 0.55) if not root.is_locked_sprite else (0, 0, 0, 0)
+                            RoundedRectangle:
+                                pos: (self.x - 8, self.y - 2)
+                                size: (self.width + 16, self.height + 4)
+                                radius: [8]
+
         BoxLayout:
-            id: control_panel
-            orientation: 'horizontal'
+            orientation: 'vertical'
             size_hint_y: None
-            height: '52dp'
-            padding: [10, 6]
-            spacing: 10
+            height: '164dp'
+            padding: [10, 8]
+            spacing: 6
             canvas.before:
                 Color:
-                    rgba: COLOR_SURFACE
+                    rgba: PANEL_PURPLE
                 RoundedRectangle:
                     pos: self.pos
                     size: self.size
                     radius: [14]
+                Color:
+                    rgba: NEON_PURPLE
+                Line:
+                    rounded_rectangle: (self.x, self.y, self.width, self.height, 14)
+                    width: 1.5
+
+            Label:
+                text: 'ПРОКАЧКА КЛАВИАТУРЫ (СВИТЧЕЙ)'
+                font_size: '13sp'
+                bold: True
+                color: TEXT_WHITE
+                size_hint_y: None
+                height: '20dp'
+
+            BoxLayout:
+                orientation: 'horizontal'
+                size_hint_y: None
+                height: '28dp'
+                spacing: 6
+
+                Button:
+                    text: '<'
+                    size_hint_x: None
+                    width: '34dp'
+                    font_size: '16sp'
+                    bold: True
+                    background_normal: ''
+                    background_color: PANEL_DARK
+                    color: TEXT_WHITE
+                    on_press: root.prev_preview_level()
+
+                ScrollView:
+                    do_scroll_y: False
+                    size_hint_y: 1
+                    canvas.before:
+                        Color:
+                            rgba: PANEL_DARK
+                        Rectangle:
+                            pos: self.pos
+                            size: self.size
+
+                    BoxLayout:
+                        id: level_strip
+                        orientation: 'horizontal'
+                        size_hint_x: None
+                        width: self.minimum_width
+                        spacing: 4
+
+                Button:
+                    text: '>'
+                    size_hint_x: None
+                    width: '34dp'
+                    font_size: '16sp'
+                    bold: True
+                    background_normal: ''
+                    background_color: PANEL_DARK
+                    color: TEXT_WHITE
+                    on_press: root.next_preview_level()
+
+            BoxLayout:
+                orientation: 'horizontal'
+                spacing: 8
+
+                BoxLayout:
+                    size_hint_x: None
+                    width: '62dp'
+                    canvas.before:
+                        Color:
+                            rgba: PANEL_DARK
+                        RoundedRectangle:
+                            pos: self.pos
+                            size: self.size
+                            radius: [8]
+                    Image:
+                        source: root.display_switch_icon
+                        allow_stretch: True
+                        keep_ratio: True
+
+                BoxLayout:
+                    orientation: 'vertical'
+                    spacing: 2
+                    Label:
+                        text: f'УРОВЕНЬ: {root.preview_level}/16'
+                        font_size: '13sp'
+                        bold: True
+                        halign: 'left'
+                        valign: 'middle'
+                        text_size: self.size
+                        color: TEXT_WHITE
+                    Label:
+                        text: root.display_switch_name
+                        font_size: '12sp'
+                        bold: True
+                        halign: 'left'
+                        valign: 'middle'
+                        text_size: self.size
+                        color: NEON_PURPLE if root.preview_level >= 5 else TEXT_MUTED
+
+                BoxLayout:
+                    orientation: 'vertical'
+                    spacing: 4
+                    Label:
+                        text: 'МАКС. УРОВЕНЬ' if root.is_max_level else f'ЦЕНА: {root.next_switch_cost:,}'
+                        font_size: '11sp'
+                        bold: True
+                        halign: 'center'
+                        valign: 'middle'
+                        text_size: self.size
+                        color: TEXT_WHITE
+
+                    Button:
+                        text: 'MAX' if root.is_max_level else 'LEVEL UP'
+                        font_size: '12sp'
+                        bold: True
+                        size_hint_y: None
+                        height: '34dp'
+                        disabled: root.is_max_level or not root.can_buy_next_switch
+                        background_normal: ''
+                        background_color: NEON_PURPLE if (not root.is_max_level and root.can_buy_next_switch) else PANEL_DARK
+                        color: TEXT_WHITE
+                        on_press: root.upgrade_switch()
+
+        ScrollView:
+            size_hint_y: 1
+            do_scroll_x: False
+            effect_cls: 'ScrollEffect'
+            canvas.before:
+                Color:
+                    rgba: BG_DARK
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+
+            BoxLayout:
+                orientation: 'vertical'
+                size_hint_y: None
+                height: self.minimum_height
+                spacing: 6
+                canvas.before:
+                    Color:
+                        rgba: BG_DARK
+                    Rectangle:
+                        pos: self.pos
+                        size: self.size
+
+                BoxLayout:
+                    size_hint_y: None
+                    height: '58dp'
+                    padding: [10, 4]
+                    spacing: 10
+                    canvas.before:
+                        Color:
+                            rgba: PANEL_PURPLE
+                        RoundedRectangle:
+                            pos: self.pos
+                            size: self.size
+                            radius: [12]
+                        Color:
+                            rgba: NEON_PURPLE
+                        Line:
+                            rounded_rectangle: (self.x, self.y, self.width, self.height, 12)
+                            width: 1.2
+
+                    BoxLayout:
+                        orientation: 'vertical'
+                        Label:
+                            text: f'AUTO LEVEL: {root.auto_levels[0]}'
+                            font_size: '12sp'
+                            bold: True
+                            halign: 'left'
+                            text_size: self.size
+                            color: TEXT_WHITE
+                        Label:
+                            text: f'{root.auto_cps[0]} Clicks/sec  •  Цена: {root.auto_costs[0]}'
+                            font_size: '12sp'
+                            halign: 'left'
+                            text_size: self.size
+                            color: TEXT_MUTED
+
+                    Button:
+                        text: 'UPGRADE'
+                        font_size: '12sp'
+                        bold: True
+                        size_hint_x: None
+                        width: '92dp'
+                        background_normal: ''
+                        background_color: NEON_PURPLE if root.score >= root.auto_costs[0] else PANEL_DARK
+                        color: TEXT_WHITE
+                        on_press: root.upgrade_auto(0)
+
+                BoxLayout:
+                    size_hint_y: None
+                    height: '58dp'
+                    padding: [10, 4]
+                    spacing: 10
+                    canvas.before:
+                        Color:
+                            rgba: PANEL_PURPLE
+                        RoundedRectangle:
+                            pos: self.pos
+                            size: self.size
+                            radius: [12]
+                        Color:
+                            rgba: NEON_PURPLE
+                        Line:
+                            rounded_rectangle: (self.x, self.y, self.width, self.height, 12)
+                            width: 1.2
+
+                    BoxLayout:
+                        orientation: 'vertical'
+                        Label:
+                            text: f'AUTO LEVEL: {root.auto_levels[1]}'
+                            font_size: '12sp'
+                            bold: True
+                            halign: 'left'
+                            text_size: self.size
+                            color: TEXT_WHITE
+                        Label:
+                            text: f'{root.auto_cps[1]} Clicks/sec  •  Цена: {root.auto_costs[1]}'
+                            font_size: '12sp'
+                            halign: 'left'
+                            text_size: self.size
+                            color: TEXT_MUTED
+
+                    Button:
+                        text: 'UPGRADE'
+                        font_size: '12sp'
+                        bold: True
+                        size_hint_x: None
+                        width: '92dp'
+                        background_normal: ''
+                        background_color: NEON_PURPLE if root.score >= root.auto_costs[1] else PANEL_DARK
+                        color: TEXT_WHITE
+                        on_press: root.upgrade_auto(1)
+
+                BoxLayout:
+                    size_hint_y: None
+                    height: '58dp'
+                    padding: [10, 4]
+                    spacing: 10
+                    canvas.before:
+                        Color:
+                            rgba: PANEL_PURPLE
+                        RoundedRectangle:
+                            pos: self.pos
+                            size: self.size
+                            radius: [12]
+                        Color:
+                            rgba: NEON_PURPLE
+                        Line:
+                            rounded_rectangle: (self.x, self.y, self.width, self.height, 12)
+                            width: 1.2
+
+                    BoxLayout:
+                        orientation: 'vertical'
+                        Label:
+                            text: f'AUTO LEVEL: {root.auto_levels[2]}'
+                            font_size: '12sp'
+                            bold: True
+                            halign: 'left'
+                            text_size: self.size
+                            color: TEXT_WHITE
+                        Label:
+                            text: f'{root.auto_cps[2]} Clicks/sec  •  Цена: {root.auto_costs[2]}'
+                            font_size: '12sp'
+                            halign: 'left'
+                            text_size: self.size
+                            color: TEXT_MUTED
+
+                    Button:
+                        text: 'UPGRADE'
+                        font_size: '12sp'
+                        bold: True
+                        size_hint_x: None
+                        width: '92dp'
+                        background_normal: ''
+                        background_color: NEON_PURPLE if root.score >= root.auto_costs[2] else PANEL_DARK
+                        color: TEXT_WHITE
+                        on_press: root.upgrade_auto(2)
+
+        BoxLayout:
+            orientation: 'horizontal'
+            size_hint_y: None
+            height: '42dp'
+            spacing: 10
 
             Button:
-                text: 'Back'
-                font_size: '18sp'
+                text: 'MENU'
+                font_size: '14sp'
                 bold: True
                 background_normal: ''
-                background_color: COLOR_ACCENT
-                color: COLOR_PRIMARY
+                background_color: PANEL_PURPLE
+                color: TEXT_WHITE
                 on_press: root.go_to_menu()
 
             Button:
-                text: 'Settings'
-                font_size: '18sp'
+                text: 'SETTINGS'
+                font_size: '14sp'
                 bold: True
                 background_normal: ''
-                background_color: COLOR_SURFACE
-                color: COLOR_TEXT
+                background_color: PANEL_PURPLE
+                color: TEXT_WHITE
                 on_press: root.go_to_settings()
 
 
 <SettingsScreen>:
     canvas.before:
         Color:
-            rgba: COLOR_PRIMARY
+            rgba: BG_DARK
         Rectangle:
             pos: self.pos
             size: self.size
 
     BoxLayout:
         orientation: 'vertical'
-        padding: [20, 28, 20, 28]
-        spacing: 16
+        padding: [20, 24, 20, 24]
+        spacing: 14
 
         Label:
             text: 'SETTINGS'
-            font_size: '24sp'
+            font_size: '26sp'
             bold: True
-            color: COLOR_TEXT
+            color: TEXT_WHITE
             size_hint_y: None
-            height: '48dp'
+            height: '44dp'
 
         BoxLayout:
             orientation: 'vertical'
-            padding: [16, 16]
-            spacing: 12
+            padding: [16, 14]
+            spacing: 8
             size_hint_y: 1
             canvas.before:
                 Color:
-                    rgba: COLOR_SURFACE
+                    rgba: PANEL_PURPLE
                 RoundedRectangle:
                     pos: self.pos
                     size: self.size
                     radius: [16]
+                Color:
+                    rgba: NEON_PURPLE
+                Line:
+                    rounded_rectangle: (self.x, self.y, self.width, self.height, 16)
+                    width: 1.5
 
             Label:
-                text: 'Volume'
-                font_size: '18sp'
-                color: COLOR_TEXT
-                size_hint_y: None
-                height: '30dp'
-
-            Label:
-                id: volume_value_label
-                text: f'{int(volume_slider.value)}%'
-                font_size: '22sp'
+                text: f'ГРОМКОСТЬ ЗВУКОВ: {int(sfx_slider.value)}%'
+                font_size: '15sp'
                 bold: True
-                color: COLOR_ACCENT
+                color: TEXT_WHITE
                 size_hint_y: None
-                height: '34dp'
+                height: '26dp'
 
             Slider:
-                id: volume_slider
+                id: sfx_slider
                 min: 0
                 max: 100
                 step: 1
-                value: root.volume
+                value: root.sfx_volume
                 size_hint_y: None
-                height: '40dp'
-                on_value: root.volume = self.value
+                height: '34dp'
+                on_value: root.sfx_volume = self.value
+
+            Label:
+                text: f'ГРОМКОСТЬ МУЗЫКИ: {int(music_slider.value)}%'
+                font_size: '15sp'
+                bold: True
+                color: TEXT_WHITE
+                size_hint_y: None
+                height: '26dp'
+
+            Slider:
+                id: music_slider
+                min: 0
+                max: 100
+                step: 1
+                value: root.music_volume
+                size_hint_y: None
+                height: '34dp'
+                on_value: root.music_volume = self.value
+
+            Widget:
+                size_hint_y: 1
 
             Button:
-                text: 'Reset Clicks'
-                font_size: '18sp'
+                text: 'RESET PROGRESS'
+                font_size: '16sp'
                 bold: True
                 size_hint_y: None
-                height: '46dp'
+                height: '44dp'
                 background_normal: ''
-                background_color: COLOR_ACCENT
-                color: COLOR_PRIMARY
+                background_color: NEON_PURPLE
+                color: TEXT_WHITE
                 on_press: app.root.get_screen('game').reset_clicks()
 
         Button:
-            text: 'Back to Game'
-            font_size: '18sp'
+            text: 'BACK TO GAME'
+            font_size: '17sp'
             bold: True
             size_hint_y: None
-            height: '48dp'
+            height: '46dp'
             background_normal: ''
-            background_color: COLOR_ACCENT
-            color: COLOR_PRIMARY
+            background_color: NEON_PURPLE
+            color: TEXT_WHITE
             on_press: root.go_to_game()
 
         Button:
-            text: 'Back to Menu'
-            font_size: '18sp'
+            text: 'BACK TO MENU'
+            font_size: '17sp'
             bold: True
             size_hint_y: None
-            height: '48dp'
+            height: '46dp'
             background_normal: ''
-            background_color: COLOR_SURFACE
-            color: COLOR_TEXT
+            background_color: PANEL_PURPLE
+            color: TEXT_WHITE
             on_press: root.go_to_menu()
