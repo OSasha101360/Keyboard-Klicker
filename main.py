@@ -7,14 +7,20 @@ Config.set('graphics', 'resizable', '1')
 import io
 import math
 import os
+import random
 import struct
 import sys
 import tempfile
 import wave
 
+# Предпочитаем sdl2 для коротких звуков вместо ffpyplayer из [base, media], если он доступен
+os.environ.setdefault('KIVY_AUDIO', 'sdl2')
+
+from kivy.animation import Animation
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.audio import SoundLoader
+from kivy.graphics import Color, PushMatrix, PopMatrix, Rectangle, Rotate
 from kivy.lang import Builder
 from kivy.properties import (
     BooleanProperty,
@@ -29,6 +35,17 @@ from kivy.uix.screenmanager import Screen, ScreenManager
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TOTAL_LEVELS = 16
 LOCKED_FROM_LEVEL = 5
+
+CLICK_BASE_SIZE_HINT = (0.62, 0.82)
+UPGRADE_SOUND_CANDIDATES = ('upgrade_chime.wav', 'upgrade_chime.ogg')
+
+CONFETTI_COLORS = [
+    (0.68, 0.22, 1.0, 1.0),   # неоново-фиолетовый
+    (0.18, 0.95, 0.85, 1.0),  # бирюзовый неон
+    (1.0, 0.28, 0.72, 1.0),   # розово-неоновый
+    (1.0, 0.82, 0.22, 1.0),   # золотой
+    (0.45, 0.92, 0.35, 1.0),  # лайм
+]
 
 # 'cost' внутри элемента с level=N — это цена перехода с (N-1) на N уровень:
 # 1 -> 2 стоит 15
@@ -227,6 +244,40 @@ def _make_tone_wav_bytes(freq=260, duration=0.04, amp=0.9, sample_rate=22050, ch
     return buf.getvalue()
 
 
+def _make_upgrade_wav_bytes(amp=0.9, sample_rate=22050):
+    duration = 0.22
+    n_samples = max(1, int(sample_rate * duration))
+    buf = io.BytesIO()
+    freqs = (523.25, 659.25, 783.99, 1046.50)  # C5 -> E5 -> G5 -> C6
+    with wave.open(buf, 'wb') as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        frames = bytearray()
+        seg_len = max(1, n_samples // len(freqs))
+        for i in range(n_samples):
+            t = i / sample_rate
+            seg_idx = min(len(freqs) - 1, i // seg_len)
+            freq = freqs[seg_idx]
+            local_t = (i % seg_len) / seg_len
+            env = (1.0 - local_t) * (1.0 - 0.5 * (i / n_samples))
+            wave_val = 0.75 * math.sin(2.0 * math.pi * freq * t) + 0.25 * math.sin(
+                2.0 * math.pi * (freq * 2.0) * t
+            )
+            sample = max(-32767, min(32767, int(wave_val * env * amp * 32767)))
+            frames.extend(struct.pack('<h', sample))
+        wf.writeframes(frames)
+    return buf.getvalue()
+
+
+def trigger_mobile_vibration(duration=0.025):
+    try:
+        from plyer import vibrator
+        vibrator.vibrate(time=duration)
+    except Exception:
+        pass
+
+
 class AudioManager:
     """
     Линейная шкала громкости:
@@ -239,8 +290,10 @@ class AudioManager:
         self.sfx_volume = 0.5
         self.music_volume = 0.5
         self.bgm = None
+        self.upgrade_sound = None
         self.kivy_clicks = {}
         self.synth_sfx_paths = {}
+        self.synth_upgrade_paths = {}
         self.synth_music_paths = {}
         self._music_step = 0
         self._tmp_dir = tempfile.mkdtemp(prefix='kd_clicker_snd_')
@@ -253,6 +306,15 @@ class AudioManager:
                 self.bgm.volume = self.music_volume
                 if self.music_volume > 0:
                     self.bgm.play()
+
+        for candidate in UPGRADE_SOUND_CANDIDATES:
+            up_path = os.path.join(BASE_DIR, candidate)
+            if os.path.exists(up_path):
+                loaded_up = SoundLoader.load(up_path)
+                if loaded_up:
+                    loaded_up.volume = self.sfx_volume
+                    self.upgrade_sound = loaded_up
+                    break
 
         for item in SWITCH_CATALOG:
             lvl = item['level']
@@ -267,6 +329,13 @@ class AudioManager:
                     self.kivy_clicks[lvl] = loaded
 
         if sys.platform == 'win32':
+            for step in range(10, 101, 10):
+                amp = step / 100.0
+                up_wav = os.path.join(self._tmp_dir, f'upgrade_{step}.wav')
+                with open(up_wav, 'wb') as f:
+                    f.write(_make_upgrade_wav_bytes(amp=amp))
+                self.synth_upgrade_paths[step] = up_wav
+
             for item in SWITCH_CATALOG:
                 lvl = item['level']
                 if lvl < LOCKED_FROM_LEVEL and item.get('freq', 0) > 0:
@@ -310,6 +379,8 @@ class AudioManager:
         self.sfx_volume = max(0.0, min(1.0, float(percent) / 100.0))
         for snd in self.kivy_clicks.values():
             snd.volume = self.sfx_volume
+        if self.upgrade_sound:
+            self.upgrade_sound.volume = self.sfx_volume
 
     def set_music_volume_percent(self, percent):
         self.music_volume = max(0.0, min(1.0, float(percent) / 100.0))
@@ -333,34 +404,69 @@ class AudioManager:
             try:
                 import winsound
                 winsound.PlaySound(
-                    wav_path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NOSTOP
+                    wav_path,
+                    winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NOSTOP | winsound.SND_NODEFAULT,
                 )
             except Exception:
                 pass
+
+    def _play_winsound_async(self, wav_path):
+        if sys.platform != 'win32' or not wav_path or not os.path.exists(wav_path):
+            return False
+        try:
+            import winsound
+            winsound.PlaySound(
+                wav_path,
+                winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+            )
+            return True
+        except Exception:
+            return False
+
+    def play_upgrade_sound(self):
+        if self.sfx_volume <= 0.0:
+            return
+
+        if self.upgrade_sound is not None:
+            try:
+                if self.upgrade_sound.state == 'play':
+                    self.upgrade_sound.stop()
+                self.upgrade_sound.volume = self.sfx_volume
+                self.upgrade_sound.play()
+                if self.upgrade_sound.state == 'play':
+                    return
+            except Exception:
+                pass
+
+        if sys.platform == 'win32':
+            step = self._nearest_step(self.sfx_volume)
+            if step <= 0:
+                return
+            wav_path = self.synth_upgrade_paths.get(step)
+            self._play_winsound_async(wav_path)
 
     def play_click_for_level(self, level, is_locked_sprite=False):
         if is_locked_sprite or level >= LOCKED_FROM_LEVEL or self.sfx_volume <= 0.0:
             return
 
         snd = self.kivy_clicks.get(level)
-        if snd:
-            snd.stop()
-            snd.volume = self.sfx_volume
-            snd.play()
-            return
+        if snd is not None:
+            try:
+                if snd.state == 'play':
+                    snd.stop()
+                snd.volume = self.sfx_volume
+                snd.play()
+                if snd.state == 'play':
+                    return
+            except Exception:
+                pass
 
         if sys.platform == 'win32':
             step = self._nearest_step(self.sfx_volume)
             if step <= 0:
                 return
             wav_path = self.synth_sfx_paths.get(level, {}).get(step)
-            if wav_path and os.path.exists(wav_path):
-                try:
-                    import winsound
-                    # Короткий 35-50 мс звук: проигрывается чётко и не глушится соседними вызовами
-                    winsound.PlaySound(wav_path, winsound.SND_FILENAME)
-                except Exception:
-                    pass
+            self._play_winsound_async(wav_path)
 
 
 class MenuScreen(Screen):
@@ -376,6 +482,8 @@ class MenuScreen(Screen):
 class SettingsScreen(Screen):
     sfx_volume = NumericProperty(50)
     music_volume = NumericProperty(50)
+    click_anim_enabled = BooleanProperty(True)
+    vibration_enabled = BooleanProperty(True)
 
     def on_sfx_volume(self, instance, value):
         app = App.get_running_app()
@@ -386,6 +494,22 @@ class SettingsScreen(Screen):
         app = App.get_running_app()
         if app and hasattr(app, 'audio'):
             app.audio.set_music_volume_percent(value)
+
+    def on_click_anim_enabled(self, instance, value):
+        if self.manager and self.manager.has_screen('game'):
+            self.manager.get_screen('game').click_anim_enabled = bool(value)
+
+    def on_vibration_enabled(self, instance, value):
+        if self.manager and self.manager.has_screen('game'):
+            self.manager.get_screen('game').vibration_enabled = bool(value)
+
+    def toggle_click_anim(self):
+        self.click_anim_enabled = not self.click_anim_enabled
+
+    def toggle_vibration(self):
+        self.vibration_enabled = not self.vibration_enabled
+        if self.vibration_enabled:
+            trigger_mobile_vibration(0.025)
 
     def go_to_menu(self):
         self.manager.transition.direction = 'right'
@@ -400,6 +524,8 @@ class GameScreen(Screen):
     clicks = NumericProperty(0)
     score = NumericProperty(0)
     click_power = NumericProperty(1)
+    click_anim_enabled = BooleanProperty(True)
+    vibration_enabled = BooleanProperty(True)
 
     switch_level = NumericProperty(1)
     preview_level = NumericProperty(1)
@@ -417,11 +543,123 @@ class GameScreen(Screen):
     auto_costs = ListProperty([15, 65, 240])
 
     _level_buttons = []
+    _confetti_particles = []
+    _confetti_event = None
 
     def on_kv_post(self, base_widget):
         self._build_level_buttons()
         self._refresh_switch_ui()
         Clock.schedule_interval(self._auto_tick, 1.0)
+
+    def _spawn_confetti(self, count=42):
+        if self.width <= 0 or self.height <= 0:
+            return
+
+        with self.canvas.after:
+            for _ in range(count):
+                w = random.uniform(7.0, 14.0)
+                h = random.uniform(5.0, 9.0)
+                x = random.uniform(self.x + 12, self.right - 12 - w)
+                y = random.uniform(self.top - 10, self.top + 60)
+                vx = random.uniform(-95.0, 95.0)
+                vy = random.uniform(-260.0, -120.0)
+                angle = random.uniform(0.0, 360.0)
+                v_rot = random.uniform(-360.0, 360.0)
+                life = random.uniform(0.85, 1.45)
+                rgba = list(random.choice(CONFETTI_COLORS))
+
+                PushMatrix()
+                rot = Rotate(angle=angle, origin=(x + w * 0.5, y + h * 0.5))
+                col = Color(*rgba)
+                rect = Rectangle(pos=(x, y), size=(w, h))
+                PopMatrix()
+
+                self._confetti_particles.append(
+                    {
+                        'x': x,
+                        'y': y,
+                        'w': w,
+                        'h': h,
+                        'vx': vx,
+                        'vy': vy,
+                        'angle': angle,
+                        'v_rot': v_rot,
+                        'age': 0.0,
+                        'life': life,
+                        'rgba': rgba,
+                        'rot': rot,
+                        'col': col,
+                        'rect': rect,
+                    }
+                )
+
+        if self._confetti_event is None:
+            self._confetti_event = Clock.schedule_interval(self._update_confetti, 1.0 / 60.0)
+
+    def _update_confetti(self, dt):
+        if not self._confetti_particles:
+            self._confetti_event = None
+            return False
+
+        alive = []
+        for p in self._confetti_particles:
+            p['age'] += dt
+            if p['age'] >= p['life']:
+                self.canvas.after.remove(p['rect'])
+                self.canvas.after.remove(p['col'])
+                self.canvas.after.remove(p['rot'])
+                continue
+
+            progress = p['age'] / p['life']
+            p['vx'] += random.uniform(-180.0, 180.0) * dt
+            p['vy'] -= 240.0 * dt
+            p['x'] += p['vx'] * dt
+            p['y'] += p['vy'] * dt
+            p['angle'] = (p['angle'] + p['v_rot'] * dt) % 360.0
+
+            cx = p['x'] + p['w'] * 0.5
+            cy = p['y'] + p['h'] * 0.5
+            p['rot'].angle = p['angle']
+            p['rot'].origin = (cx, cy)
+            p['rect'].pos = (p['x'], p['y'])
+            p['col'].rgba = (
+                p['rgba'][0],
+                p['rgba'][1],
+                p['rgba'][2],
+                max(0.0, 1.0 - progress),
+            )
+            alive.append(p)
+
+        self._confetti_particles = alive
+        if not self._confetti_particles:
+            self._confetti_event = None
+            return False
+        return True
+
+    def _on_upgrade_feedback(self, count=42):
+        app = App.get_running_app()
+        if app and hasattr(app, 'audio'):
+            app.audio.play_upgrade_sound()
+        if self.vibration_enabled:
+            trigger_mobile_vibration(0.035)
+        self._spawn_confetti(count=count)
+
+    def _play_recoil_animation(self):
+        btn = self.ids.get('click_button')
+        if not btn:
+            return
+
+        Animation.cancel_all(btn, 'size_hint')
+        base_w, base_h = CLICK_BASE_SIZE_HINT
+        btn.size_hint = CLICK_BASE_SIZE_HINT
+
+        # Отдача: сжатие ("отдаление"), лёгкий вылет вперёд ("приближение") и возврат
+        recoil = (
+            Animation(size_hint=(base_w * 0.85, base_h * 0.85), duration=0.045, t='out_quad')
+            + Animation(size_hint=(base_w * 1.05, base_h * 1.05), duration=0.06, t='out_quad')
+            + Animation(size_hint=(base_w, base_h), duration=0.075, t='out_back')
+        )
+        recoil.start(btn)
 
     def _build_level_buttons(self):
         strip = self.ids.get('level_strip')
@@ -502,6 +740,12 @@ class GameScreen(Screen):
         self.clicks += self.click_power
         self.score += self.click_power
 
+        if self.click_anim_enabled:
+            self._play_recoil_animation()
+
+        if self.vibration_enabled:
+            trigger_mobile_vibration(0.02)
+
         app = App.get_running_app()
         if app and hasattr(app, 'audio'):
             app.audio.play_click_for_level(self.switch_level, self.is_locked_sprite)
@@ -518,6 +762,7 @@ class GameScreen(Screen):
             self.score -= next_item['cost']
             self.switch_level += 1
             self.preview_level = self.switch_level
+            self._on_upgrade_feedback(count=48)
             self._refresh_switch_ui()
 
     def upgrade_auto(self, index):
@@ -525,8 +770,10 @@ class GameScreen(Screen):
         if self.score >= cost:
             self.score -= cost
             gain_per_lvl = [1, 6, 30][index]
+            self.auto_levels[index] += 1
             self.auto_cps[index] += gain_per_lvl
             self.auto_costs[index] = int(cost * 1.55) + 15
+            self._on_upgrade_feedback(count=32)
             self._refresh_switch_ui()
 
     def reset_clicks(self):
@@ -534,6 +781,7 @@ class GameScreen(Screen):
         self.score = 0
         self.switch_level = 1
         self.preview_level = 1
+        self.auto_levels = [1, 2, 3]
         self.auto_cps = [0, 0, 0]
         self.auto_costs = [15, 65, 240]
         self._refresh_switch_ui()

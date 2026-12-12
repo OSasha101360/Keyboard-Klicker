@@ -506,8 +506,8 @@
 
     BoxLayout:
         orientation: 'vertical'
-        padding: [20, 24, 20, 24]
-        spacing: 14
+        padding: [20, 20, 20, 20]
+        spacing: 10
 
         Label:
             text: 'SETTINGS'
@@ -515,11 +515,11 @@
             bold: True
             color: TEXT_WHITE
             size_hint_y: None
-            height: '44dp'
+            height: '40dp'
 
         BoxLayout:
             orientation: 'vertical'
-            padding: [16, 14]
+            padding: [16, 12]
             spacing: 8
             size_hint_y: 1
             canvas.before:
@@ -537,11 +537,11 @@
 
             Label:
                 text: f'ГРОМКОСТЬ ЗВУКОВ: {int(sfx_slider.value)}%'
-                font_size: '15sp'
+                font_size: '14sp'
                 bold: True
                 color: TEXT_WHITE
                 size_hint_y: None
-                height: '26dp'
+                height: '24dp'
 
             Slider:
                 id: sfx_slider
@@ -550,16 +550,16 @@
                 step: 1
                 value: root.sfx_volume
                 size_hint_y: None
-                height: '34dp'
+                height: '32dp'
                 on_value: root.sfx_volume = self.value
 
             Label:
                 text: f'ГРОМКОСТЬ МУЗЫКИ: {int(music_slider.value)}%'
-                font_size: '15sp'
+                font_size: '14sp'
                 bold: True
                 color: TEXT_WHITE
                 size_hint_y: None
-                height: '26dp'
+                height: '24dp'
 
             Slider:
                 id: music_slider
@@ -568,18 +568,40 @@
                 step: 1
                 value: root.music_volume
                 size_hint_y: None
-                height: '34dp'
+                height: '32dp'
                 on_value: root.music_volume = self.value
+
+            Button:
+                text: 'АНИМАЦИЯ КЛИКА: ВКЛ' if root.click_anim_enabled else 'АНИМАЦИЯ КЛИКА: ВЫКЛ'
+                font_size: '14sp'
+                bold: True
+                size_hint_y: None
+                height: '40dp'
+                background_normal: ''
+                background_color: NEON_PURPLE if root.click_anim_enabled else PANEL_DARK
+                color: TEXT_WHITE
+                on_press: root.toggle_click_anim()
+
+            Button:
+                text: 'ВИБРАЦИЯ: ВКЛ' if root.vibration_enabled else 'ВИБРАЦИЯ: ВЫКЛ'
+                font_size: '14sp'
+                bold: True
+                size_hint_y: None
+                height: '40dp'
+                background_normal: ''
+                background_color: NEON_PURPLE if root.vibration_enabled else PANEL_DARK
+                color: TEXT_WHITE
+                on_press: root.toggle_vibration()
 
             Widget:
                 size_hint_y: 1
 
             Button:
                 text: 'RESET PROGRESS'
-                font_size: '16sp'
+                font_size: '15sp'
                 bold: True
                 size_hint_y: None
-                height: '44dp'
+                height: '42dp'
                 background_normal: ''
                 background_color: NEON_PURPLE
                 color: TEXT_WHITE
@@ -587,10 +609,10 @@
 
         Button:
             text: 'BACK TO GAME'
-            font_size: '17sp'
+            font_size: '16sp'
             bold: True
             size_hint_y: None
-            height: '46dp'
+            height: '44dp'
             background_normal: ''
             background_color: NEON_PURPLE
             color: TEXT_WHITE
@@ -598,10 +620,10 @@
 
         Button:
             text: 'BACK TO MENU'
-            font_size: '17sp'
+            font_size: '16sp'
             bold: True
             size_hint_y: None
-            height: '46dp'
+            height: '44dp'
             background_normal: ''
             background_color: PANEL_PURPLE
             color: TEXT_WHITE
