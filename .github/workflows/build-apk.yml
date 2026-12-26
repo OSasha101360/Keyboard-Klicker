@@ -1,1 +1,117 @@
+name: Build APK (Android ARM / Python 3)
 
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+      ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+      ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+      ANDROIDSDK: /home/runner/.buildozer/android/platform/android-sdk
+      VIRTUAL_ENV: ""
+      PIP_REQUIRE_VIRTUALENV: "false"
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - name: Verify project files
+        run: |
+          test -f "buildozer.spec"
+          test -f "main.py"
+          test -f "particles.py"
+          test -f "clicker.kv"
+          test -s "cover.png"
+          test -s "lock_icon.png"
+          test -s "target.png"
+          test -s "switch_cherry_red.png"
+          test -s "switch_holy_panda.png"
+          test -s "switch_optical_yellow.png"
+          test -s "bgm_cyber_loop.ogg"
+          test -s "upgrade_chime.wav"
+          test -s "click_lvl1_tan.wav"
+          test -s "click_lvl2_red.wav"
+          test -s "click_lvl3_panda.wav"
+          test -s "click_lvl4_yellow.wav"
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git zip unzip curl openjdk-17-jdk autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake \
+            libffi-dev libssl-dev automake lld python3-venv python3-pip
+          sudo update-java-alternatives -s java-17-openjdk-amd64 || sudo update-alternatives --set java /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+
+      - name: Verify Python 3.11 is active
+        run: |
+          python3 --version
+          which python3
+          python3 -m pip --version
+
+      - name: Install Buildozer & Cython
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install --upgrade "buildozer==1.5.0" "cython==0.29.36" "setuptools<80" "wheel"
+
+      - name: Install Android SDK & compatibility shim
+        run: |
+          SDK_ROOT="${{ env.ANDROID_SDK_ROOT }}"
+          CMDLINE_DIR="$SDK_ROOT/cmdline-tools/latest"
+          SDKMANAGER="$CMDLINE_DIR/bin/sdkmanager"
+
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          if [ ! -x "$SDKMANAGER" ]; then
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+            rm -rf /tmp/cmdtools
+            mkdir -p /tmp/cmdtools
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            rm -rf "$CMDLINE_DIR"
+            mv /tmp/cmdtools/cmdline-tools "$CMDLINE_DIR"
+          fi
+
+          mkdir -p "$SDK_ROOT/tools/bin"
+          cat > "$SDK_ROOT/tools/bin/sdkmanager" <<'SH'
+          #!/usr/bin/env bash
+          SDK_ROOT="/home/runner/.buildozer/android/platform/android-sdk"
+          exec "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "$@"
+          SH
+          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
+
+          set +o pipefail
+          ( yes || true ) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          ( yes || true ) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Purge stale caches
+        run: |
+          rm -rf .buildozer
+          rm -rf /home/runner/.buildozer/android/platform/build-*
+          rm -rf /home/runner/.buildozer/android/platform/python-for-android
+          find . -path "*/.buildozer/*" -name "venv" -type d -exec rm -rf {} + 2>/dev/null || true
+
+      - name: Build debug APK
+        env:
+          ANDROIDSDK: /home/runner/.buildozer/android/platform/android-sdk
+          ANDROIDAPI: "35"
+          ANDROIDMINAPI: "21"
+        run: |
+          unset VIRTUAL_ENV
+          buildozer -v android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clicker-arm-android-py3
+          path: bin/*.apk
